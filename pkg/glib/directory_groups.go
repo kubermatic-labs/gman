@@ -24,7 +24,16 @@ import (
 	directoryv1 "google.golang.org/api/admin/directory/v1"
 )
 
-// ListGroups returns a list of all current groups from the API
+// isSystemGroup returns true for groups that are generated and managed by Google
+// itself. The API includes them when listing groups, but instead of an email
+// address they have an internal resource path ("/namespaced-roster/...") and
+// attempting to delete them fails with a 404 error.
+func isSystemGroup(group *directoryv1.Group) bool {
+	return strings.HasPrefix(group.Email, "/namespaced-roster/")
+}
+
+// ListGroups returns a list of all current groups from the API, excluding
+// system groups that are managed by Google.
 func (ds *DirectoryService) ListGroups(ctx context.Context) ([]*directoryv1.Group, error) {
 	groups := []*directoryv1.Group{}
 	token := ""
@@ -37,7 +46,11 @@ func (ds *DirectoryService) ListGroups(ctx context.Context) ([]*directoryv1.Grou
 			return nil, err
 		}
 
-		groups = append(groups, response.Groups...)
+		for _, group := range response.Groups {
+			if !isSystemGroup(group) {
+				groups = append(groups, group)
+			}
+		}
 
 		token = response.NextPageToken
 		if token == "" {
