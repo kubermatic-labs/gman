@@ -1,2 +1,31 @@
 presubmits: []
-postsubmits: []
+
+postsubmits:
+  - name: post-gman-push-image
+    always_run: true
+    decorate: true
+    clone_uri: "ssh://git@github.com/kubermatic-labs/gman.git"
+    branches:
+      # Match on tags
+      - ^v\d+\.\d+\.\d+.*
+    labels:
+      # provides QUAY_IO_USERNAME and QUAY_IO_PASSWORD
+      preset-docker-push: "true"
+    spec:
+      containers:
+        - image: quay.io/kubermatic/build:go-1.27-node-24-kind-0.32-6
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              start-docker.sh
+              echo "$QUAY_IO_PASSWORD" | docker login -u "$QUAY_IO_USERNAME" --password-stdin quay.io
+              ./hack/ci/release-docker.sh
+          # docker-in-docker needs privileged mode
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 1
+              memory: 2Gi
